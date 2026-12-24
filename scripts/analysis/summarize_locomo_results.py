@@ -1,6 +1,4 @@
-﻿
-
-import json
+﻿import json
 import argparse
 from collections import defaultdict
 import sys

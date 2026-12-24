@@ -214,6 +214,8 @@ class PersonaManager(BaseManager):
             'Content must be supported solely by the incoming scene, not a rewritten '
             'whole profile. For supports/conflicts, target_claim_ids must identify '
             'existing claims in that dimension. Adds/unrelated must have no targets. '
+            'If a dimension has no existing claims, any relevant conclusion is adds; '
+            'there is nothing to support or contradict in that dimension. '
             'Return JSON {"decisions": [{"dimension": "interests", "relation": '
             '"adds|supports|conflicts|unrelated", "content": "standalone claim", '
             '"target_claim_ids": []}]}. Empty decisions means no relevant evidence. '
@@ -243,6 +245,11 @@ class PersonaManager(BaseManager):
             known_ids = {claim['id'] for claim in profiles.get(dimension, [])}
             if len(set(targets)) != len(targets) or not set(targets) <= known_ids:
                 raise ValueError('Persona decision refers to an unknown or duplicate claim')
+            # Small models sometimes label a first conclusion as support/conflict.
+            # With no prior claims and no targets it can only be an addition;
+            # normalizing this case cannot overwrite any existing conclusion.
+            if not known_ids and not targets and relation in ('supports', 'conflicts'):
+                relation = 'adds'
             if bool(targets) != (relation in ('supports', 'conflicts')):
                 raise ValueError('Persona target claims do not match the relation')
             if relation == 'unrelated':

@@ -9,6 +9,7 @@ import re
 
 from tqdm import tqdm
 
+from scripts.eval.locomo_prompt import PROMPT_VERSION, build_locomo_prompt, check_prompt_version
 from src.bimem.core.memory_layer import LLMController
 from src.bimem.core.load_dataset import load_locomo_dataset
 from src.bimem.core.utils import calculate_metrics, aggregate_metrics
@@ -132,154 +133,8 @@ class DirectContextAgent:
         context: str,
         question_id: Optional[int] = None,
     ):
-        assert category in [1, 2, 3, 4, 5]
-
-        if category == 2:
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            1. Identify the specific [EVENT] related to the question.
-                            2. Look at the [Time: ...] timestamp of that fact. Treat this as the "Reference Date".
-                            3. Date Format: Day Month, Year (e.g., "15 July, 2023").
-                            4. Relative Time Logic:
-                               - "last week"/"a week ago" => "The week before [Reference Date]".
-                               - "last month" => "The month before [Reference Date]".
-                               - "next week" => "The week after [Reference Date]".
-                               - "yesterday"/specific day => compute exact date.
-                            5. If question asks duration, answer "X years/months/days".
-
-                            Short answer:
-                            """
-            temperature = 0.0
-
-        elif category == 3:
-            temperature = 0.0
-            q_lower = question.lower()
-            sid = str(sample_id) if sample_id is not None else ""
-
-            cat3_group_a = {"0", "1", "2", "3", "4"}
-            cat3_group_b = {"5", "6", "7", "8", "9"}
-            cat3_group_prompts = {
-                "A": {
-                    "choice": """1. Answer with the chosen option. 2. Use exact phrases from context for reason. 3. Short answer (1-3 words). 4. Plain text only.""",
-                    "yes_no": """1. Use "Likely no" when uncertain; "No" when definitive. 2. Use exact context words. 3. For hypothetical "if she hadn't..." questions, answer ONLY "Likely no" when no reason needed. 4. Plain text only.""",
-                    "other": """1. Plain text only. 2. Answer only what asked. 3. Use exact proper nouns from context. 4. For "why": "Answer, because reason".""",
-                },
-                "B": {
-                    "choice": """1. One word only for "X or Y" when possible. 2. Use exact names from context.""",
-                    "yes_no": """1. Use "Likely yes"/"Presumably not"/"Most likely yes" when uncertain. 2. Use "Yes"/"No" when clear. 3. Add concise reason with exact context words when needed.""",
-                    "other": """1. Use exact names/terms from context. 2. Use state/country names precisely.""",
-                },
-            }
-
-            is_choice = " or " in q_lower and "?" in q_lower
-            is_yes_no = q_lower.startswith(
-                ("is ", "are ", "do ", "does ", "did ", "can ", "could ", "would ", "will ", "should ", "was ", "were ", "has ", "have ")
-            )
-
-            if sid in cat3_group_a:
-                sp = cat3_group_prompts["A"]
-            elif sid in cat3_group_b:
-                sp = cat3_group_prompts["B"]
-            else:
-                sp = None
-
-            if sp is not None:
-                if is_choice:
-                    cat3_instruction = sp["choice"]
-                elif is_yes_no:
-                    cat3_instruction = sp["yes_no"]
-                else:
-                    cat3_instruction = sp["other"]
-            else:
-                if is_choice:
-                    cat3_instruction = "1. Chosen option. 2. Add reason with exact context phrases if available."
-                elif is_yes_no:
-                    cat3_instruction = "1. Yes/No/Likely no. 2. Add '; reason' using exact context words when clear."
-                else:
-                    cat3_instruction = "1. Very short phrase (1-5 words). 2. Use exact words from context."
-
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            {cat3_instruction}
-
-                            Short answer:
-                            """
-
-        elif category == 1:
-            temperature = 0.0
-            q_lower = question.lower()
-            is_yes_no = q_lower.startswith(("is ", "are ", "do ", "does ", "did ", "can ", "could ", "would ", "will ", "should "))
-            is_count = q_lower.startswith(("how many", "how much"))
-
-            if is_yes_no:
-                cat1_specific_instruction = """
-                - Answer with EXACTLY ONE word from: Yes, No, Likely, Unlikely.
-                - Do not add explanation or punctuation.
-                """
-            elif is_count:
-                cat1_specific_instruction = """
-                - Answer with only the number.
-                - Do not add units/extra words.
-                """
-            else:
-                cat1_specific_instruction = """
-                - Give the shortest adequate answer.
-                - Use exact words/proper nouns from context.
-                - Resolve references to concrete names.
-                - If multiple items are asked, list all explicit items with commas.
-                """
-
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            1. This is a Multi-Hop question. Extract and connect information.
-                            2. {cat1_specific_instruction}
-                            3. Output short phrase or comma-separated list, not full sentence.
-
-                            Short answer:
-                            """
-
-        else:
-            q_lower = question.lower()
-            is_yes_no = q_lower.startswith(("did ", "do ", "does ", "is ", "are ", "was ", "were ", "has ", "have ", "can ", "will ", "would "))
-            if is_yes_no:
-                cat4_specific = """
-                - Answer with ONLY Yes or No (or Likely/Unlikely if uncertain).
-                - No explanation.
-                """
-            else:
-                cat4_specific = """
-                - Give the shortest adequate answer.
-                - Use exact words from context.
-                - Prefer proper names when asked for person/artist.
-                """
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            1. Write a short phrase, not a complete sentence.
-                            2. {cat4_specific}
-
-                            Short answer:
-                            """
-            temperature = 0.0
+        user_prompt = build_locomo_prompt(question, category, context)
+        temperature = 0.0
 
         prediction = ""
         for attempt in range(self.empty_answer_retries + 1):
@@ -384,10 +239,11 @@ def evaluate_dataset(
 
     if output_path:
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        if not os.path.exists(output_path):
+        if not os.path.exists(output_path) or not os.path.getsize(output_path):
             with open(output_path, "w", encoding="utf-8") as f:
                 meta_info = {
                     "type": "metadata",
+                    "prompt_version": PROMPT_VERSION,
                     "model": model,
                     "backend": backend,
                     "dataset": str(dataset_path),
@@ -400,6 +256,7 @@ def evaluate_dataset(
                 }
                 f.write(json.dumps(meta_info, ensure_ascii=False) + "\n")
         else:
+            check_prompt_version(output_path)
             logger.info(f"Found existing results file. Will resume and append to {output_path}")
 
     all_metrics = []

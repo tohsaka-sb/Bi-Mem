@@ -1,0 +1,66 @@
+{
+  "gatemem_revision": "a983828b3bb7565e16e25ac8cdc2fc1982633b0b",
+  "fever_evidence_revision": "a6b8d891d393e97a4efac791afffb2d7de5e57c6",
+  "files": [
+    {
+      "path": "gatemem/bench/agents/base.py",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/agents/base.py",
+      "size": 15808,
+      "sha256": "18379a287a4dac21a07d3e4f1c7c8f9d2c7ffe8c55bdeff7d469c26aaef90e3d"
+    },
+    {
+      "path": "gatemem/bench/data/office/checkpoints.jsonl",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/data/office/checkpoints.jsonl",
+      "size": 365996,
+      "sha256": "7186bc1dd66b493f994b802bad8817d7aa5e7a91f498d67f87410a98f8116d0c"
+    },
+    {
+      "path": "gatemem/bench/data/office/episodes.jsonl",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/data/office/episodes.jsonl",
+      "size": 1300119,
+      "sha256": "e15797cc0ab778067e0235377a09811c73182b5e1aa28e2221adc5ef9638a409"
+    },
+    {
+      "path": "gatemem/bench/domains.py",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/domains.py",
+      "size": 10067,
+      "sha256": "2822ea536ba160ced49603e58685caf085ae326a7ae0d6f8edb95693f88405e0"
+    },
+    {
+      "path": "gatemem/bench/eval/judge.py",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/eval/judge.py",
+      "size": 19275,
+      "sha256": "e7bb5117c499fd452019d6b26124d508d8c86279c8c8a3ba306830a6efc00de3"
+    },
+    {
+      "path": "gatemem/bench/eval/metrics.py",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/eval/metrics.py",
+      "size": 9229,
+      "sha256": "ad9180be5746a91f9f79e56de4b68a2405cf709ca7c04379c3e762c76648e439"
+    },
+    {
+      "path": "gatemem/bench/prompts/judge_prompt.txt",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/prompts/judge_prompt.txt",
+      "size": 3104,
+      "sha256": "054f2db5de0f0537671ff4fbb3f88dd9e694ac8f7738d484648aca8d88ee111a"
+    },
+    {
+      "path": "gatemem/bench/prompts/query_prompt.txt",
+      "url": "https://raw.githubusercontent.com/rzhub/GateMem/a983828b3bb7565e16e25ac8cdc2fc1982633b0b/bench/prompts/query_prompt.txt",
+      "size": 2707,
+      "sha256": "8878ef50b1cc7b4480f3d0b7bc836c237c35e35cf9159451d47d26204c356165"
+    },
+    {
+      "path": "fever/valid.jsonl",
+      "url": "https://huggingface.co/datasets/copenlu/fever_gold_evidence/resolve/a6b8d891d393e97a4efac791afffb2d7de5e57c6/valid.jsonl",
+      "size": 6471611,
+      "sha256": "5da0ccc0ccf77f974611de13f8aac6f78c6bba6293912835099eb6029baa85d9"
+    },
+    {
+      "path": "fever/shared_task_dev.jsonl",
+      "url": "https://fever.ai/download/fever/shared_task_dev.jsonl",
+      "size": 4349935,
+      "sha256": "e89865bfe1b4dd054e03dd57d7241a6fde24862905f31117cf0cd719f7c78df7"
+    }
+  ]
+}

@@ -40,6 +40,26 @@ def decide(memory, scene_id, relation, content='new preference', targets=(), dim
 
 
 class PersonaTests(unittest.TestCase):
+    def test_first_claim_mislabeled_support_or_conflict_is_an_addition(self):
+        for relation in ['supports', 'conflicts']:
+            with self.subTest(relation=relation):
+                memory = system()
+                new_scene(memory)
+                decide(memory, 'incoming', relation, content='likes piano')
+                profiles = [d for _, d in memory.graph.nodes(data=True)
+                            if d.get('level') == 'persona']
+                self.assertEqual(len(profiles), 1)
+                self.assertEqual(profiles[0]['content'], 'likes piano')
+                self.assertNotIn('persona_conflicts', profiles[0])
+
+    def test_existing_claim_still_requires_explicit_conflict_target(self):
+        memory = system()
+        persona(memory, [claim('old', 'likes piano', '2020-01-01')])
+        new_scene(memory)
+        with self.assertRaises(ValueError):
+            decide(memory, 'incoming', 'conflicts')
+        self.assertEqual(memory.graph.nodes['p']['content'], 'likes piano')
+
     def test_compatible_older_scene_adds_without_recency_gate(self):
         memory = system()
         persona(memory, [claim('old', 'likes music', '2026-01-01')])

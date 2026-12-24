@@ -1,4 +1,5 @@
-﻿from src.bimem.core.memory_layer import LLMController, AgenticMemorySystem
+﻿from scripts.eval.locomo_prompt import PROMPT_VERSION, build_locomo_prompt, check_prompt_version
+from src.bimem.core.memory_layer import LLMController, AgenticMemorySystem
 import os
 import json
 import argparse
@@ -117,7 +118,7 @@ class advancedMemAgent:
             response = response.strip()
         return response
 
-    def answer_question(self, question: str, category: int, answer: str, sample_id: str = None) -> str:
+    def answer_question(self, question: str, category: int):
         """Generate answer for a question given the conversation context."""
         keywords = self.generate_query_llm(question)
         if category == 2:
@@ -129,186 +130,8 @@ class advancedMemAgent:
         else:
             current_k = 35
         raw_context, retrieved_ids = self.retrieve_memory(keywords, k=current_k)
-        context = raw_context
-        
-        assert category in [1,2,3,4,5]
-
-        format_instruction = """
-        Write an answer in the form of **a short phrase**, not a complete sentence. 
-        Answer with exact words from the context whenever possible.
-        """
-
-            
-        if category == 2:
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            1. Identify the specific [EVENT] related to the question.
-                            2. Look at the [Time: ...] timestamp of that fact. Treat this as the "Reference Date".
-                            
-                            3. **Date Format**: 
-                               - You MUST use the format "Day Month, Year" (e.g., "15 July, 2023"). 
-                               - Note the COMMA after the month.
-                            
-                            4. **Relative Time Logic (CRITICAL)**:
-                               - If the context says "last week" or "a week ago", answer in the format: "The week before [Reference Date]".
-                               - If the context says "last month", answer: "The month before [Reference Date]".
-                               - If the context says "next week", answer: "The week after [Reference Date]".
-                               - If the context says "yesterday" or specific days, calculate the exact date: "14 July, 2023".
-                               
-                            5. **Examples**:
-                               - Context Time: "20 May, 2023". Text: "I went last week." -> Answer: "The week before 20 May, 2023"
-                               - Context Time: "April, 2023". Text: "Going next month." -> Answer: "May, 2023"
-                            
-                            6. If the question asks for duration, answer in "X years/months/days".
-                            
-                            Short answer:
-                            """
-            temperature = 0.0 
-
-        elif category == 3:
-            inference_format_instruction = """
-        Write an answer in the form of **a short phrase**, not a complete sentence.
-        The question may need you to **analyze and infer** the answer from the summary, rather than finding exact words.
-        """
-            temperature = 0.0
-            q_lower = question.lower()
-            sid = str(sample_id) if sample_id is not None else ""
-
-            CAT3_GROUP_A = {"0", "1", "2", "3", "4"}
-            CAT3_GROUP_B = {"5", "6", "7", "8", "9"}
-
-            CAT3_GROUP_PROMPTS = {
-                "A": {
-                    "choice": """1. Answer with the chosen option. 2. Use **exact phrases from context** for reason: "National park; she likes the outdoors" not "she enjoys nature". 3. Short answer (1鈥? words) when ref is brief; "X or Y" when both apply (e.g., "California or Florida"). 4. **Plain text only** 鈥?never JSON. No trailing period.""",
-                    "yes_no": """1. Use "Likely no" when uncertain; "No" when definitive (e.g. "No; she's in the process of adopting children"). 2. Use **exact context words**: "Yes, she is supportive"; "Likely no; she wants to be a counselor"; "Yes; it's classical music". 3. For hypothetical "if she hadn't..." questions, answer ONLY "Likely no" when no reason needed. 4. Religious? 鈫?"Somewhat, but not extremely religious", NOT "Likely no". 5. **Plain text only** 鈥?never JSON. No trailing period.""",
-                    "other": """1. **CRITICAL: Plain text only** 鈥?never JSON or {...}. Answer only what the question asks. 2. Political leaning 鈫?ONE word: "Liberal". 3. Personality traits / fields 鈫?exact context: "Thoughtful, authentic, driven"; "Psychology, counseling certification". 4. Financial status 鈫?"Middle-class or wealthy" when context suggests stability. 5. Use exact proper nouns: "Under Armour", "House of MinaLima", "Pomodoro technique", "asthma", "Nintendo Switch". 6. For "why": "Answer, because reason". No trailing period.""",
-                },
-                "B": {
-                    "choice": """1. **One word only** for "X or Y" questions (e.g., "beach" not a paragraph). 2. Use exact names: "Voyageurs National Park" not "national park". 3. For country: "United States" not city like "Boston".""",
-                    "yes_no": """1. Use "Likely yes"/"Presumably not"/"Most likely yes" when context suggests uncertainty. 2. When context clearly supports: answer "Yes" or "yes" 鈥?no "Likely no" when ref is "Yes". 3. Add "; reason" with **exact context words** (e.g., "No, James is a Liverpool fan and John is a Manchester City fan"). 4. When ref is "yes"/"no" only, answer "yes" or "no" 鈥?no elaboration.""",
-                    "other": """1. Use **exact names** from context: "UNO", "Mafia", "Exploding Kittens", "Connecticut", "Canada", "Greenland", "Alaska", "Colombia", "Minnesota". 2. State/country: exact name, not city (e.g., "Connecticut" not "Stamford", "Greenland" not "Nuuk"). 3. Use exact terms: "fitness tracker" not "smartwatch", "every three months" not "recent check-up". 4. For "Who is X" when uncertain: "Most likely John's partner". 5. Avoid "Not specified" when context has the answer.""",
-                },
-            }
-
-            is_choice = " or " in q_lower and "?" in q_lower
-            is_yes_no = q_lower.startswith(("is ", "are ", "do ", "does ", "did ", "can ", "could ", "would ", "will ", "should ", "was ", "were ", "has ", "have "))
-
-            if sid in CAT3_GROUP_A:
-                sp = CAT3_GROUP_PROMPTS["A"]
-            elif sid in CAT3_GROUP_B:
-                sp = CAT3_GROUP_PROMPTS["B"]
-            else:
-                sp = None
-
-            if sp is not None:
-                if is_choice:
-                    cat3_instruction = sp["choice"]
-                elif is_yes_no:
-                    cat3_instruction = sp["yes_no"]
-                else:
-                    cat3_instruction = sp["other"]
-            else:
-
-                if is_choice:
-                    cat3_instruction = """1. Chosen option. 2. Add reason with exact context phrases if available."""
-                elif is_yes_no:
-                    cat3_instruction = """1. Yes/No/Likely no. 2. Add "; reason" using exact context words when clear. 3. Don't add reason if none in context."""
-                else:
-                    cat3_instruction = """1. Very short phrase (1-5 words). 2. Use exact words from context. 3. One word when sufficient."""
-
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            {cat3_instruction}
-                            
-                            Short answer:
-                            """
-
-        elif category == 1:
-            inference_format_instruction = """
-        Write an answer in the form of **a short phrase**, not a complete sentence.
-        The question may need you to **analyze and infer** the answer from the summary, rather than finding exact words.
-        """
-            
-            temperature = 0.0 
-            q_lower = question.lower()
-            is_yes_no = q_lower.startswith(("is ", "are ", "do ", "does ", "did ", "can ", "could ", "would ", "will ", "should "))
-            is_count = q_lower.startswith(("how many", "how much"))
-            
-            if is_yes_no:
-
-                cat1_specific_instruction = """
-                - Answer with **EXACTLY ONE word** from this list: [Yes, No, Likely, Unlikely]. 
-                - Do NOT add any explanation or punctuation.
-                """
-            elif is_count:
-
-                cat1_specific_instruction = """
-                - Answer with **only the number** (e.g., "3" or "three").
-                - Do NOT add words like "times", "items", "people".
-                - Do NOT use "once" or "twice"; use numeric form instead.
-                """
-            else:
-
-                cat1_specific_instruction = """
-                - **Brevity**: Give the SHORTEST adequate answer. One word when sufficient (e.g., "Single" not "Single or not in a relationship"). No complete sentences. No explanations or elaboration.
-                - **Exact words**: Use EXACT words from the context. If context says "sunset", answer "sunset" not "a painting of a sunset". For names/titles (books, artists, places), use the exact proper noun (e.g., "Sweden", "Becoming Nicole").
-                - **Reference Resolution (CRITICAL)**: NEVER answer with pronouns or placeholders like "her home country", "the book she recommended". ALWAYS resolve to the concrete proper noun (e.g., Sweden, Becoming Nicole).
-                - **List Exhaustion**: If the question asks for multiple items, list ALL items explicitly stated. Use comma-separated format. Do NOT add inferred/extra items. Do NOT paraphrase into long phrases.
-                - **Temporal Filtering**: For "recently"/"last", compare [Time: ...] stamps to pick the latest. Use date format like "19 October 2023" (no "On" prefix).
-                """
-
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            1. This is a Multi-Hop question. Extract and connect information. Do NOT expand or add inferred details.
-                            2. {cat1_specific_instruction}
-                            3. Output format: a short phrase or comma-separated list. No full sentences.
-                            
-                            Short answer:
-                            """
-            temperature = 0.0
-            
-        else:
-            q_lower = question.lower()
-            is_yes_no = q_lower.startswith(("did ", "do ", "does ", "is ", "are ", "was ", "were ", "has ", "have ", "can ", "will ", "would "))
-            if is_yes_no:
-                cat4_specific = """
-                - Answer with **ONLY** "Yes" or "No" (or "Likely"/"Unlikely" if uncertain). No explanation, no sentences.
-                """
-            else:
-                cat4_specific = """
-                - Give the SHORTEST adequate answer. Noun phrase or brief clause. No full sentences.
-                - Use **exact words** from the context. Prefer third person (e.g., "She...", "Melanie's..."). Do NOT use "I", "my", "we".
-                - For "Who performed?" or "Which artist?", give the **proper name** (e.g., "Matt Patterson"), not a description.
-                - **Never repeat the question**. Answer directly. No extra modifiers (e.g., "Perseid meteor shower" not "the Perseid meteor shower" when ref omits "the").
-                """
-            user_prompt = f"""
-                            Based on the context provided below:
-                            {context}
-
-                            Question: {question}
-
-                            Instructions:
-                            1. Write a **short phrase**, not a complete sentence. Use exact words from context when possible.
-                            2. {cat4_specific}
-                            
-                            Short answer:
-                            """
-            temperature = 0.0
+        user_prompt = build_locomo_prompt(question, category, raw_context)
+        temperature = 0.0
 
         response = self.memory_system.llm_controller.llm.get_completion(
             user_prompt,response_format={"type": "json_schema", "json_schema": {
@@ -434,11 +257,12 @@ def evaluate_dataset(dataset_path: str, model: str, output_path: Optional[str] =
 
     if output_path:
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        if not os.path.exists(output_path):
+        if not os.path.exists(output_path) or not os.path.getsize(output_path):
             with open(output_path, 'w', encoding='utf-8') as f:
                 logger.info(f"Initializing new results file at {output_path}")
                 meta_info = {
                     "type": "metadata",
+                    "prompt_version": PROMPT_VERSION,
                     "model": model,
                     "backend": backend,
                     "dataset": str(dataset_path),
@@ -448,6 +272,7 @@ def evaluate_dataset(dataset_path: str, model: str, output_path: Optional[str] =
                 }
                 f.write(json.dumps(meta_info) + "\n")
         else:
+            check_prompt_version(output_path)
             logger.info(f"Found existing results file. Will resume and append to {output_path}")
 
     all_metrics = []
@@ -594,7 +419,7 @@ def evaluate_dataset(dataset_path: str, model: str, output_path: Optional[str] =
                     total_questions += 1
                     category_counts[qa.category] += 1
                     
-                    prediction, user_prompt, raw_context, retrieved_node_ids = agent.answer_question(qa.question, qa.category, qa.final_answer, sample.sample_id)
+                    prediction, user_prompt, raw_context, retrieved_node_ids = agent.answer_question(qa.question, qa.category)
                     
                     try:
 
